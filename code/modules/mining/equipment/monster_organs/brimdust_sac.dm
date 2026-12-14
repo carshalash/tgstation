@@ -169,6 +169,12 @@
 	dust_overlay.alpha = stacks * BRIMDUST_ALPHA_PER_STACK
 	dust_overlay.color = COLOR_RED_LIGHT
 	dust_overlay.blend_mode = BLEND_INSET_OVERLAY
+	if (ishuman(owner))
+		var/mob/living/carbon/human/as_human = owner
+		if (as_human.cached_body_min_x_offset && target_width > ICON_SIZE_X)
+			dust_overlay.pixel_w = as_human.cached_body_min_x_offset
+		if (as_human.cached_body_min_y_offset && target_height > ICON_SIZE_Y)
+			dust_overlay.pixel_z = as_human.cached_body_min_y_offset
 	ADD_KEEP_TOGETHER(owner, REF(src))
 	owner.add_overlay(dust_overlay)
 	var/obj/effect/holder = owner.add_shared_particles(/particles/brimdust, "brimdust_coating-[owner.base_pixel_w]")
@@ -220,7 +226,7 @@
 		if (safe_explosion && owner.faction_check_atom(target))
 			continue
 		var/armor = target.run_armor_check(attack_flag = BOMB)
-		target.apply_damage(damage_dealt, damagetype = BURN, blocked = armor, spread_damage = TRUE)
+		target.apply_damage(damage_dealt, damagetype = BURN, blocked = armor, damage_flags = DAMAGE_SPREAD)
 
 	SEND_SIGNAL(owner, COMSIG_BRIMDUST_EXPLOSION)
 	add_stacks(-1)

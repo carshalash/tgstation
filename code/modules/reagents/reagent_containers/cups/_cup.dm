@@ -9,7 +9,7 @@
 	icon_state = "bottle"
 	lefthand_file = 'icons/mob/inhands/items/drinks_lefthand.dmi'
 	righthand_file = 'icons/mob/inhands/items/drinks_righthand.dmi'
-	reagent_container_liquid_sound = SFX_DEFAULT_LIQUID_SLOSH
+	reagent_container_liquid_sound = /datum/sound_effect/default_liquid_slosh
 
 	/// Like Edible's food type, what kind of drink is this?
 	var/drink_type = NONE
@@ -44,11 +44,30 @@
 	. = ..()
 	if(heatable)
 		AddElement(/datum/element/reagents_item_heatable)
+	register_context()
 
 /obj/item/reagent_containers/cup/Destroy(force)
 	QDEL_NULL(lid_assembly)
 	QDEL_NULL(attached_cell)
 	return ..()
+
+/obj/item/reagent_containers/cup/add_context(atom/source, list/context, obj/item/held_item, mob/user)
+	. = ..()
+	if(cell_wired && held_item.tool_behaviour == TOOL_WIRECUTTER)
+		context[SCREENTIP_CONTEXT_LMB] = "Cut wires"
+		return CONTEXTUAL_SCREENTIP_SET
+
+	if(!can_lid)
+		return
+	if(isnull(held_item))
+		context[SCREENTIP_CONTEXT_ALT_LMB] = lid_assembly ? "Detach assembly" : "Toggle lid"
+		return CONTEXTUAL_SCREENTIP_SET
+	if(isnull(lid_assembly) && istype(held_item, /obj/item/assembly_holder))
+		context[SCREENTIP_CONTEXT_LMB] = "Attach assembly"
+		return CONTEXTUAL_SCREENTIP_SET
+	if(isnull(attached_cell) && !isnull(lid_assembly) && istype(held_item, /obj/item/stock_parts/power_store/cell))
+		context[SCREENTIP_CONTEXT_LMB] = "Attach cell"
+		return CONTEXTUAL_SCREENTIP_SET
 
 /obj/item/reagent_containers/cup/examine(mob/user)
 	. = ..()
@@ -170,7 +189,38 @@
 	if(isliving(target))
 		return try_drink(target, user)
 
+	if(is_drainable())
+		return pour_concrete(target, user)
+
 	return NONE
+
+/// QoL helper for pouring concrete directly from container just by clicking.
+/// Easier than splashing onto turf or object, but requires a little delay.
+/obj/item/reagent_containers/cup/proc/pour_concrete(atom/target, mob/living/user)
+	var/datum/reagent/concrete/concrete = reagents.has_reagent(/datum/reagent/concrete, check_subtypes=TRUE)
+	if (!concrete)
+		return NONE
+	var/pour_amount = concrete.pour_amount(target, user)
+	if (!pour_amount)
+		return NONE
+	if (concrete.volume < pour_amount)
+		user.balloon_alert(user, "not enough to pour")
+		return ITEM_INTERACT_FAILURE
+	user.balloon_alert(user, "pouring...")
+	user.visible_message(
+		span_notice("[user] starts pouring concrete onto \a [target]."),
+		span_notice("You start pouring concrete onto \a [target]..."),
+	)
+	if (!do_after(user, 1 SECONDS, target=target))
+		user.balloon_alert(user, "interrupted")
+		return ITEM_INTERACT_FAILURE
+	if(concrete.volume < pour_amount) // check if volume has changed during do_after
+		user.balloon_alert(user, "not enough to pour")
+		return ITEM_INTERACT_FAILURE
+	playsound(src, 'sound/effects/slosh.ogg', 25, TRUE)
+	concrete.expose_atom(target, pour_amount, TOUCH)
+	reagents.remove_reagent(concrete.type, pour_amount)
+	return ITEM_INTERACT_SUCCESS
 
 /obj/item/reagent_containers/cup/interact_with_atom_secondary(atom/target, mob/living/user, list/modifiers)
 	. = ..()
@@ -318,13 +368,35 @@
 		update_appearance()
 		return CLICK_ACTION_SUCCESS
 
-	has_lid = !has_lid
-	update_appearance()
+	if((HAS_TRAIT(user, TRAIT_DUMB) || HAS_TRAIT(user, TRAIT_CLUMSY)))
+		if(loc != user)
+			to_chat(user, span_notice("You're not sure how [src]'s lid works. You'd need to hold [p_them()] to figure it out."))
+			return CLICK_ACTION_BLOCKING
+
+		user.visible_message(span_notice("It looks like [user] is struggling with [src]'s lid..."),
+							span_notice("You try to force the lid of [src] [has_lid ? "off" : "on"]..."),
+							span_hear("You hear fumbling."))
+
+		if(!do_after(user, 5 SECONDS, src))
+			if(has_lid && reagents.total_volume && prob(50))
+				user.visible_message(span_notice("[user] gives [src]'s lid a final tug, but accidentally spills [p_their()] contents on [user.p_themselves()]!"),
+								span_danger("[src]'s lid comes flying off when you jostle it, but [p_their()] contents are soon to follow!"),
+								span_hear("You hear a loud POP, followed by a splash."))
+				toggle_lid()
+				splash_reagents(user)
+				return CLICK_ACTION_SUCCESS
+
+			user.visible_message(span_notice("[user] gives up on [has_lid ? "opening" : "closing"] [src]."),
+								span_notice("This must not be the right lid. Maybe there's another way [has_lid ? "inside" : "to cover"] [p_them()]."))
+			return CLICK_ACTION_BLOCKING
+
+		if(prob(50))
+			user.visible_message(span_notice("[user] gives up on [has_lid ? "opening" : "closing"] [src]."),
+								span_notice("You've twisted [src] every which way, but there's seemingly no way to [has_lid ? "open" : "close"] [p_them()]. Maybe if you turned [p_them()] the OTHER way..."))
+			return CLICK_ACTION_BLOCKING
+
+	toggle_lid()
 	balloon_alert(user, "lid [has_lid ? "sealed" : "unsealed"]")
-	if (has_lid)
-		add_container_flags(SEALED_CONTAINER)
-	else
-		reset_container_flags()
 	return CLICK_ACTION_SUCCESS
 
 /obj/item/reagent_containers/cup/wirecutter_act(mob/living/user, obj/item/tool)
@@ -355,6 +427,10 @@
 	update_appearance()
 	return TRUE
 
+/obj/item/reagent_containers/cup/on_found(mob/finder)
+	. = ..()
+	lid_assembly?.on_found(finder)
+
 /obj/item/reagent_containers/cup/Exited(atom/movable/gone, direction)
 	. = ..()
 	if (gone == lid_assembly)
@@ -365,6 +441,15 @@
 		attached_cell = null
 		cell_wired = FALSE
 		update_appearance()
+
+///Toggles the container's lid, handling flag changes
+/obj/item/reagent_containers/cup/proc/toggle_lid()
+	has_lid = !has_lid
+	update_appearance()
+	if (has_lid)
+		add_container_flags(SEALED_CONTAINER)
+	else
+		reset_container_flags()
 
 /obj/item/reagent_containers/cup/proc/on_igniter_activate(datum/source, obj/item/assembly/igniter/igniter)
 	SIGNAL_HANDLER
@@ -470,7 +555,7 @@
 		300 units."
 	icon_state = "beakerbluespace"
 	inhand_icon_state = "beaker_bluespace"
-	custom_materials = list(/datum/material/glass =SHEET_MATERIAL_AMOUNT * 2.5, /datum/material/plasma =SHEET_MATERIAL_AMOUNT * 1.5, /datum/material/diamond =HALF_SHEET_MATERIAL_AMOUNT, /datum/material/bluespace =HALF_SHEET_MATERIAL_AMOUNT)
+	custom_materials = list(/datum/material/glass = SHEET_MATERIAL_AMOUNT * 2.5, /datum/material/plastic = SHEET_MATERIAL_AMOUNT * 1.5, /datum/material/diamond = HALF_SHEET_MATERIAL_AMOUNT, /datum/material/bluespace = HALF_SHEET_MATERIAL_AMOUNT)
 	volume = 300
 	amount_per_transfer_from_this = 10
 	possible_transfer_amounts = list(5,10,15,20,25,30,50,100,300)
@@ -548,15 +633,14 @@
 	slot_flags = ITEM_SLOT_HEAD
 	resistance_flags = NONE
 	armor_type = /datum/armor/cup_bucket
-	slot_equipment_priority = list( \
-		ITEM_SLOT_BACK, ITEM_SLOT_ID,\
-		ITEM_SLOT_ICLOTHING, ITEM_SLOT_OCLOTHING,\
-		ITEM_SLOT_MASK, ITEM_SLOT_HEAD, ITEM_SLOT_NECK,\
-		ITEM_SLOT_FEET, ITEM_SLOT_GLOVES,\
-		ITEM_SLOT_EARS, ITEM_SLOT_EYES,\
-		ITEM_SLOT_BELT, ITEM_SLOT_SUITSTORE,\
-		ITEM_SLOT_LPOCKET, ITEM_SLOT_RPOCKET,\
-		ITEM_SLOT_DEX_STORAGE
+	slot_equipment_priority = list(
+		ITEM_SLOT_BACK, ITEM_SLOT_ID,
+		ITEM_SLOT_ICLOTHING, ITEM_SLOT_OCLOTHING,
+		ITEM_SLOT_MASK, ITEM_SLOT_HEAD, ITEM_SLOT_NECK,
+		ITEM_SLOT_FEET, ITEM_SLOT_GLOVES,
+		ITEM_SLOT_EARS, ITEM_SLOT_EYES,
+		ITEM_SLOT_BELT, ITEM_SLOT_SUITSTORE,
+		ITEM_SLOT_LPOCKET, ITEM_SLOT_RPOCKET,
 	)
 
 /obj/item/reagent_containers/cup/bucket/Initialize(mapload)
@@ -729,6 +813,7 @@
 	icon_state = "coffeepot"
 	fill_icon_state = "coffeepot"
 	fill_icon_thresholds = list(0, 1, 30, 60, 100)
+	custom_materials = list(/datum/material/glass = HALF_SHEET_MATERIAL_AMOUNT, /datum/material/plastic = HALF_SHEET_MATERIAL_AMOUNT)
 
 /obj/item/reagent_containers/cup/coffeepot/bluespace
 	name = "bluespace coffeepot"
@@ -736,6 +821,7 @@
 	volume = 240
 	icon_state = "coffeepot_bluespace"
 	fill_icon_thresholds = null
+	custom_materials = list(/datum/material/iron = HALF_SHEET_MATERIAL_AMOUNT, /datum/material/plastic = HALF_SHEET_MATERIAL_AMOUNT, /datum/material/bluespace = HALF_SHEET_MATERIAL_AMOUNT)
 
 ///Test tubes created by chem master and pandemic and placed in racks
 /obj/item/reagent_containers/cup/tube

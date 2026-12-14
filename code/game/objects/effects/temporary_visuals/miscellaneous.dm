@@ -754,22 +754,6 @@
 	pixel_x = rand(-16, 16)
 	pixel_y = rand(-8, 8)
 
-/obj/effect/temp_visual/mech_attack_aoe_charge
-	name = "mech attack aoe charge"
-	icon = 'icons/effects/96x96.dmi'
-	icon_state = "mech_attack_aoe_charge"
-	duration = 0.5 SECONDS
-	pixel_x = -32
-	pixel_y = -32
-
-/obj/effect/temp_visual/mech_attack_aoe_attack
-	name = "mech attack aoe attack"
-	icon = 'icons/effects/96x96.dmi'
-	icon_state = "mech_attack_aoe_attack"
-	duration = 0.5 SECONDS
-	pixel_x = -32
-	pixel_y = -32
-
 /obj/effect/temp_visual/spotlight
 	name = "Spotlight"
 	icon = 'icons/effects/light_overlays/light_64.dmi'
@@ -837,3 +821,7 @@
 
 /obj/effect/temp_visual/focus_ring/proc/dissipate()
 	animate(src, alpha = 0, time = 0.5 SECONDS, easing = QUAD_EASING|EASE_OUT)
+
+/obj/effect/temp_visual/pillow_hit
+	icon_state = "pillow_hit"
+	duration = 0.9 SECONDS

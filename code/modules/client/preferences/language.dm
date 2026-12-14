@@ -4,6 +4,11 @@
 	savefile_identifier = PREFERENCE_CHARACTER
 	should_generate_icons = TRUE
 	should_update_preview = FALSE
+	/// Languages always available regardless of roundstart species choices
+	var/list/bonus_languages = list(
+		/datum/language/spinwarder,
+		/datum/language/uncommon,
+	)
 
 /datum/preference/choiced/language/create_default_value()
 	return "Random"
@@ -26,23 +31,16 @@
 	return unknown
 
 /datum/preference/choiced/language/init_possible_values()
-	var/list/values = list()
-
 	if(!GLOB.uncommon_roundstart_languages.len)
 		generate_selectable_species_and_languages()
 
-	values += "Random"
-	//we add uncommon as it's foreigner-only.
-	values += /datum/language/uncommon::name
+	var/list/languages = list()
+	for(var/datum/language/language_type as anything in GLOB.uncommon_roundstart_languages | bonus_languages)
+		languages |= language_type::name
 
-	for(var/datum/language/language_type as anything in GLOB.uncommon_roundstart_languages)
-		if(initial(language_type.name) in values)
-			continue
-		values += initial(language_type.name)
+	return list("Random") + sortTim(languages, GLOBAL_PROC_REF(cmp_text_asc))
 
-	return values
-
-/datum/preference/choiced/language/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/language/apply_to_human(mob/living/carbon/human/target, value, datum/preferences/preferences)
 	return
 
 /datum/preference/toggle/language_speakable
@@ -59,7 +57,7 @@
 
 	return /datum/quirk/bilingual::name in preferences.all_quirks
 
-/datum/preference/toggle/language_speakable/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/toggle/language_speakable/apply_to_human(mob/living/carbon/human/target, value, datum/preferences/preferences)
 	return
 
 /datum/preference/choiced/language_skill
@@ -83,7 +81,7 @@
 /datum/preference/choiced/language_skill/init_possible_values()
 	return list("100%", "75%", "50%", "33%", "25%", "10%")
 
-/datum/preference/choiced/language_skill/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/language_skill/apply_to_human(mob/living/carbon/human/target, value, datum/preferences/preferences)
 	return
 
 /datum/preference/choiced/csl_strength
@@ -94,13 +92,13 @@
 	should_update_preview = FALSE
 
 /datum/preference/choiced/csl_strength/create_default_value()
-	return "90%"
+	return init_possible_values()[1]
 
 /datum/preference/choiced/csl_strength/is_accessible(datum/preferences/preferences)
 	return ..() && (/datum/quirk/csl::name in preferences.all_quirks)
 
 /datum/preference/choiced/csl_strength/init_possible_values()
-	return list("90%", "75%", "50%", "33%", "25%", "10%")
+	return list("75%", "50%", "25%")
 
-/datum/preference/choiced/csl_strength/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/csl_strength/apply_to_human(mob/living/carbon/human/target, value, datum/preferences/preferences)
 	return

@@ -26,7 +26,7 @@
 		if(target_species.fixed_mut_color)
 			species_color = target_species.fixed_mut_color
 		else
-			species_color = target.dna.features["mcolor"]
+			species_color = target.dna.features[FEATURE_MUTANT_COLOR]
 	else
 		skin_tone = ""
 		species_color = ""
@@ -46,17 +46,17 @@
 /// Returns a list of all hair/facial hair related overlays, or alternatively the debrained overlay if applicable
 /obj/item/bodypart/head/proc/get_hair_overlays(dropped)
 	. = list()
-	var/hair_hidden = is_husked || is_invisible || (owner?.obscured_slots & HIDEHAIR)
-	var/facial_hair_hidden = is_husked || is_invisible || (owner?.obscured_slots & HIDEFACIALHAIR)
+	if(is_invisible)
+		return .
 
-	if(!facial_hair_hidden && (head_flags & HEAD_FACIAL_HAIR))
+	if(!is_husked && !(owner?.obscured_slots & HIDEFACIALHAIR) && (head_flags & HEAD_FACIAL_HAIR))
 		. += get_base_facial_hair_overlays(dropped)
 
-	if(!hair_hidden)
+	if(is_husked != HUSKED_BURN && !(owner?.obscured_slots & HIDEHAIR))
 		var/obj/item/organ/brain/brain = locate() in src
 		if(QDELETED(brain) && (head_flags & HEAD_DEBRAIN))
 			. += get_debrain_overlay(dropped)
-		else if(head_flags & HEAD_HAIR)
+		else if(!is_husked && (head_flags & HEAD_HAIR))
 			. += get_base_hair_overlays(dropped)
 
 	return .
@@ -78,10 +78,11 @@
 	set_overlay_hair_color(facial_hair_overlay, facial_hair_color)
 	// Emissive blocker
 	if(blocks_emissive != EMISSIVE_BLOCK_NONE)
-		var/mutable_appearance/em_block = emissive_blocker(facial_hair_overlay.icon, facial_hair_overlay.icon_state, location, alpha = facial_hair_alpha)
+		var/mutable_appearance/em_block = emissive_blocker(facial_hair_overlay.icon, facial_hair_overlay.icon_state, location, -HAIR_LAYER, alpha = facial_hair_alpha)
 		if (dropped)
 			em_block = image(em_block, dir = SOUTH)
-		facial_hair_overlay.overlays += em_block
+		worn_face_offset?.apply_offset(em_block)
+		. += em_block
 
 	//Offsets
 	worn_face_offset?.apply_offset(facial_hair_overlay)
@@ -89,61 +90,69 @@
 
 	//Gradients
 	var/facial_hair_gradient_style = get_hair_gradient_style(GRADIENT_FACIAL_HAIR_KEY)
-	if(facial_hair_gradient_style != SPRITE_ACCESSORY_NONE)
-		var/facial_hair_gradient_color = get_hair_gradient_color(GRADIENT_FACIAL_HAIR_KEY)
-		var/image/facial_hair_gradient_overlay = get_gradient_overlay(icon(sprite_accessory.icon, sprite_accessory.icon_state), -HAIR_LAYER, SSaccessories.facial_hair_gradients_list[facial_hair_gradient_style], facial_hair_gradient_color, dropped)
-		. += facial_hair_gradient_overlay
+	if(facial_hair_gradient_style == SPRITE_ACCESSORY_NONE)
+		return .
 
+	var/facial_hair_gradient_color = get_hair_gradient_color(GRADIENT_FACIAL_HAIR_KEY)
+	var/image/facial_hair_gradient_overlay = get_gradient_overlay(icon(sprite_accessory.icon, sprite_accessory.icon_state), -HAIR_LAYER, SSaccessories.facial_hair_gradients_list[facial_hair_gradient_style], facial_hair_gradient_color, dropped)
+	if (facial_hair_alpha == 255)
+		. += facial_hair_gradient_overlay
+		return .
+
+	// If we have a gradient and hair alpha, we need to merge them into a single appearance by having a shared KEEP_TOGETHER holder
+	// since adding our gradient as an overlay would cause it to get colored
+	. -= facial_hair_overlay
+	facial_hair_overlay.alpha = 255
+	var/image/shared_holder = image(layer = -HAIR_LAYER, dir = image_dir)
+	shared_holder.alpha = facial_hair_alpha
+	shared_holder.appearance_flags |= KEEP_TOGETHER
+	shared_holder.overlays += facial_hair_overlay
+	shared_holder.overlays += facial_hair_gradient_overlay
+	. += shared_holder
 	return .
 
 /// Used in constructing the hair overlays - handles just the hair on top of the head
 /obj/item/bodypart/head/proc/get_base_hair_overlays(dropped)
 	PRIVATE_PROC(TRUE)
 	. = list()
-	var/datum/sprite_accessory/hair/hair_sprite_accessory = SSaccessories.hairstyles_list[hairstyle]
-	if(!hair_sprite_accessory || hair_sprite_accessory.icon_state == SPRITE_ACCESSORY_NONE)
-		return .
-
 	var/atom/location = loc || owner || src
 	var/image_dir = dropped ? SOUTH : null
 
-	var/list/all_hair_overlays = list()
-	// Hair masks
-	var/icon/base_icon = icon(hair_sprite_accessory.getCachedIcon(owner?.hair_masks))
-	// Overlay
-	all_hair_overlays += image(base_icon, layer = -HAIR_LAYER, dir = image_dir)
-	// If we have any hair appendages (ponytails, etc.) sticking out on a particular side,
-	// we need to add an additional hair layer to go above hats/helmets for the sides they stick out on
-	if(LAZYLEN(hair_sprite_accessory.hair_appendages_outer))
-		var/strictly_masked_zones = NONE
-		for(var/datum/hair_mask/mask as anything in owner?.hair_masks)
-			strictly_masked_zones |= mask.strict_coverage_zones
-		for(var/appendage_icon_state in hair_sprite_accessory.hair_appendages_outer)
-			var/appendage_zone = hair_sprite_accessory.hair_appendages_outer[appendage_icon_state]
-			if(!(appendage_zone & strictly_masked_zones)) // if there are no strict masks in this zone
-				all_hair_overlays += image(hair_sprite_accessory.icon, icon_state = appendage_icon_state, layer = -OUTER_HAIR_LAYER, dir = image_dir)
-
-	for(var/image/hair_overlay as anything in all_hair_overlays)
+	var/datum/sprite_accessory/hair/hair_sprite_accessory = SSaccessories.hairstyles_list[hairstyle]
+	for(var/image/hair_overlay, base_icon in hair_sprite_accessory?.get_overlays(owner?.hair_masks, image_dir))
 		set_overlay_hair_color(hair_overlay, hair_color)
 		hair_overlay.alpha = hair_alpha
 		hair_overlay.pixel_z = hair_sprite_accessory.y_offset
 		// Emissive blocker
 		if(blocks_emissive != EMISSIVE_BLOCK_NONE)
-			var/mutable_appearance/em_block = emissive_blocker(hair_overlay.icon, hair_overlay.icon_state, location, alpha = hair_alpha)
+			var/mutable_appearance/em_block = emissive_blocker(hair_overlay.icon, hair_overlay.icon_state, location, -HAIR_LAYER, alpha = hair_alpha)
 			if (dropped)
 				em_block = image(em_block, dir = SOUTH)
-			hair_overlay.overlays += em_block
+			em_block.pixel_z = hair_sprite_accessory.y_offset
+			. += em_block
 		// Offsets
 		worn_face_offset?.apply_offset(hair_overlay)
 		. += hair_overlay
 		// Gradients
 		var/hair_gradient_style = get_hair_gradient_style(GRADIENT_HAIR_KEY)
-		if(hair_gradient_style != SPRITE_ACCESSORY_NONE)
-			var/hair_gradient_color = get_hair_gradient_color(GRADIENT_HAIR_KEY)
-			var/image/hair_gradient_overlay = get_gradient_overlay(base_icon, hair_overlay.layer, SSaccessories.hair_gradients_list[hair_gradient_style], hair_gradient_color, dropped)
-			hair_gradient_overlay.pixel_z = hair_sprite_accessory.y_offset
-			. += hair_gradient_overlay
+		if(hair_gradient_style == SPRITE_ACCESSORY_NONE)
+			continue
 
+		var/hair_gradient_color = get_hair_gradient_color(GRADIENT_HAIR_KEY)
+		var/image/hair_gradient_overlay = get_gradient_overlay(base_icon, hair_overlay.layer, SSaccessories.hair_gradients_list[hair_gradient_style], hair_gradient_color, dropped)
+		hair_gradient_overlay.pixel_z = hair_sprite_accessory.y_offset
+		if (hair_alpha == 255)
+			. += hair_gradient_overlay
+			continue
+
+		. -= hair_overlay
+		hair_overlay.alpha = 255
+		var/image/shared_holder = image(layer = -HAIR_LAYER, dir = image_dir)
+		shared_holder.alpha = facial_hair_alpha
+		shared_holder.appearance_flags |= KEEP_TOGETHER
+		shared_holder.overlays += hair_overlay
+		shared_holder.overlays += hair_gradient_overlay
+		. += shared_holder
 	return .
 
 /// Helper for setting hair color of an overlay appropriately
@@ -160,14 +169,17 @@
 /obj/item/bodypart/head/proc/get_eye_overlays(dropped)
 	. = list()
 
+	if(is_husked == HUSKED_BURN)
+		return .
+
 	var/obj/item/organ/eyes/eyes = locate() in src
 	if(QDELETED(eyes))
 		if(head_flags & HEAD_EYEHOLES)
 			. += get_eyeless_overlay(dropped)
-		return .
 
-	if(head_flags & HEAD_EYESPRITES)
-		. += eyes.generate_body_overlay(src)
+	else
+		if(head_flags & HEAD_EYESPRITES)
+			. += eyes.generate_body_overlay(src)
 
 	return .
 

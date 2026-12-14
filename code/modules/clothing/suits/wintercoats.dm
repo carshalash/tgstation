@@ -7,15 +7,17 @@
 	worn_icon = 'icons/mob/clothing/suits/wintercoat.dmi'
 	inhand_icon_state = "coatwinter"
 	body_parts_covered = CHEST|GROIN|ARMS
+	bodyshapes_with_variations = NONE
 	cold_protection = CHEST|GROIN|ARMS
 	min_cold_protection_temperature = FIRE_SUIT_MIN_TEMP_PROTECT
 	allowed = list()
 	armor_type = /datum/armor/hooded_wintercoat
 	hood_down_overlay_suffix = "_hood"
 	/// How snug are we?
-	var/zipped = FALSE
+	var/zipped = TRUE
 	/// Whether alt-clicking this coat zips/unzips it
 	var/can_altclick_zip = TRUE
+	auto_deploy_hood_on_outfit_equip = FALSE
 
 /datum/armor/hooded_wintercoat
 	bio = 10
@@ -33,29 +35,24 @@
 		/obj/item/tank/internals/plasmaman,
 		/obj/item/toy,
 	)
-
-/obj/item/clothing/suit/hooded/wintercoat/on_hood_up(obj/item/clothing/head/hooded/hood)
-	. = ..()
-	zipped = TRUE
-
-/// Called when the hood is hidden
-/obj/item/clothing/suit/hooded/wintercoat/on_hood_down(obj/item/clothing/head/hooded/hood)
-	. = ..()
-	zipped = FALSE
+	update_appearance()
 
 /obj/item/clothing/suit/hooded/wintercoat/examine(mob/user)
 	. = ..()
 	if(can_altclick_zip)
 		. += span_notice("<b>Alt-click</b> to [zipped ? "un" : ""]zip.")
 
+/obj/item/clothing/suit/hooded/wintercoat/update_appearance(updates)
+	. = ..()
+	worn_icon_state = zipped ? "[INITIAL_ICON_STATE(src)]_t" : "[INITIAL_ICON_STATE(src)]"
 
 /obj/item/clothing/suit/hooded/wintercoat/click_alt(mob/user)
 	if(!can_altclick_zip)
 		return CLICK_ACTION_BLOCKING
 	zipped = !zipped
 	playsound(src, 'sound/items/zip/zip_up.ogg', 30, TRUE, -3)
-	worn_icon_state = "[initial(post_init_icon_state) || initial(icon_state)][zipped ? "_t" : ""]"
 	balloon_alert(user, "[zipped ? "" : "un"]zipped")
+	update_appearance()
 
 	if(ishuman(loc))
 		var/mob/living/carbon/human/wearer = loc
@@ -543,7 +540,7 @@
 /datum/armor/wintercoat_engineering
 	fire = 20
 
-/obj/item/clothing/suit/hooded/wintercoat/engineering/worn_overlays(mutable_appearance/standing, isinhands, icon_file)
+/obj/item/clothing/suit/hooded/wintercoat/engineering/worn_overlays(mutable_appearance/standing, isinhands, icon_file, bodyshape = NONE)
 	. = ..()
 	if(!isinhands)
 		. += emissive_appearance(icon_file, "[icon_state]-emissive", src, alpha = src.alpha, effect_type = EMISSIVE_SPECULAR)
@@ -556,7 +553,7 @@
 /datum/armor/winterhood_engineering
 	fire = 20
 
-/obj/item/clothing/head/hooded/winterhood/engineering/worn_overlays(mutable_appearance/standing, isinhands, icon_file)
+/obj/item/clothing/head/hooded/winterhood/engineering/worn_overlays(mutable_appearance/standing, isinhands, icon_file, bodyshape = NONE)
 	. = ..()
 	if(!isinhands)
 		. += emissive_appearance(icon_file, "[icon_state]-emissive", src, alpha = src.alpha, effect_type = EMISSIVE_SPECULAR)
@@ -759,13 +756,13 @@
 	hood_down_overlay_suffix = ""
 	hood_up_affix = "_t"
 
-/obj/item/clothing/suit/hooded/wintercoat/zipup/worn_overlays(mutable_appearance/standing, isinhands, icon_file)
+/obj/item/clothing/suit/hooded/wintercoat/zipup/worn_overlays(mutable_appearance/standing, isinhands, icon_file, bodyshape = NONE)
 	. = ..()
 	if(isinhands || (hood && hood.loc != src))
 		return
 
 	var/suffix = (zipped ? "hood_t" : "hood")
-	var/state = "[initial(post_init_icon_state) || initial(icon_state)]_[suffix]"
+	var/state = "[INITIAL_ICON_STATE(src)]_[suffix]"
 	. += mutable_appearance(icon_file, state, -SUIT_LAYER)
 
 /obj/item/clothing/head/hooded/winterhood/zipup

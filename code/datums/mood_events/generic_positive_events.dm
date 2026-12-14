@@ -58,7 +58,7 @@
 		description = "[friend.name] is way too nice for this station."
 		return
 
-	description = "[friend.name] is great to be around, [friend.p_they()] makes me feel so happy!"
+	description = "[friend.name] is great to be around, [friend.p_they()] make[friend.p_s()] me feel so happy!"
 
 /datum/mood_event/warmhug
 	description = "Warm cozy hugs are the best!"
@@ -230,6 +230,10 @@
 	timeout = 3 SECONDS
 	hidden = TRUE
 
+/datum/mood_event/creeping/dead
+	mood_change = 8
+	timeout = 0
+
 /datum/mood_event/revolution
 	description = "VIVA LA REVOLUTION!"
 	mood_change = 3
@@ -302,6 +306,10 @@
 	mood_change = 5
 	timeout = 3 MINUTES
 	event_flags = MOOD_EVENT_SPIRITUAL
+
+/datum/mood_event/sacrifice_good/add_effects(...)
+	if(owner.mind?.holy_role && GLOB.deity)
+		description = "[GLOB.deity] is pleased with this offering!"
 
 /datum/mood_event/artok
 	description = "It's nice to see people are making art around here."
@@ -385,6 +393,10 @@
 	mood_change = 3
 	timeout = 45 SECONDS
 	event_flags = MOOD_EVENT_WHIMSY
+
+/datum/mood_event/high_ten/add_effects(high_what)
+	if(high_what)
+		description = "AMAZING! A [uppertext(high_what)]!"
 
 /datum/mood_event/down_low
 	description = "HA! What a rube, they never stood a chance..."
@@ -536,7 +548,7 @@
 	if(!morbid)
 		description = "It felt nice to pet \the [fish]."
 	else
-		description = "I caress \the [fish] as [fish.p_they()] squirms under my touch, blissfully unaware of how cruel this world is."
+		description = "I caress \the [fish] as [fish.p_they()] squirm[fish.p_s()] under my touch, blissfully unaware of how cruel this world is."
 
 /datum/mood_event/kobun
 	description = "You are all loved by the Universe. I’m not alone, and you aren’t either."
@@ -636,23 +648,28 @@
 	description = "Seeing happy people makes me happy."
 	mood_change = 2
 	timeout = 2 MINUTES
+	screentext_cooldown = 6 MINUTES
 
 /datum/mood_event/misanthropic_happy
 	description = "Seeing sad people makes me glad."
 	mood_change = 2
 	timeout = 2 MINUTES
+	screentext_cooldown = 6 MINUTES
 
 /datum/mood_event/paranoid/alone
 	description = "Peace and quiet, no one around to threaten me."
 	mood_change = 1
+	screentext_cooldown = 3 MINUTES
 
 /datum/mood_event/paranoid/small_group
 	description = "I feel safer in this small group. We've got each other's backs."
 	mood_change = 2
+	screentext_cooldown = 3 MINUTES
 
 /datum/mood_event/nt_loyalist
 	description = "I feel proud to be part of the NT™ family!"
 	mood_change = 2
+	screentext_cooldown = 12 MINUTES
 
 /datum/mood_event/loyalist_revs_lost
 	description = "The revolution was defeated! Long live the Nanotrasen!"
@@ -667,14 +684,17 @@
 /datum/mood_event/enjoying_department_area
 	description = "I love my job."
 	mood_change = 1
+	screentext_cooldown = 12 MINUTES
 
 /datum/mood_event/slacking_off_lazy
 	description = "Boss makes a dollar, I make a dime. That's why I slack on company time."
 	mood_change = 1
+	screentext_cooldown = 12 MINUTES
 
 /datum/mood_event/working_diligent
 	description = "Working hard is its own reward."
 	mood_change = 1
+	screentext_cooldown = 12 MINUTES
 
 /datum/mood_event/creative_patronage
 	description = "Support artists!"
@@ -696,6 +716,7 @@
 	mood_change = 3
 	timeout = 2 MINUTES
 	event_flags = MOOD_EVENT_WHIMSY
+	screentext_cooldown = 3 MINUTES
 
 /datum/mood_event/bibulous_hangover
 	description = "What a night! I can't wait to do it all again!"
